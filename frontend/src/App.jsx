@@ -26,8 +26,7 @@ const MANAGEMENT_NUMBERS = [
 ]
 const EMERGENCY_NUMBERS = [
   { label: 'Emergency', numbers: [{ show: '999', tel: '999' }], urgent: true },
-  { label: 'Fire service', numbers: [{ show: '102', tel: '102' }, { show: '01901-020962', tel: '01901020962' }] },
-  { label: 'Police', numbers: [{ show: '02997752220', tel: '02997752220' }, { show: '01320-096391', tel: '01320096391' }] }
+  { label: 'Fire service', numbers: [{ show: '102', tel: '102' }, { show: '01901-020962', tel: '01901020962' }] }
 ]
 
 const EMPTY_FORM = { name: '', email: '', phone: '', floor: '', room: '', complaint: '', issue: '', image: null }
