@@ -91,7 +91,7 @@ function App() {
   }
 
   const handleWhatsApp = () => {
-    const message = encodeURIComponent(`Hello, I would like to submit a complaint/feedback for Rose Villa.`)
+    const message = encodeURIComponent(`Hello, I would like to submit a complaint/feedback for Kop Villa.`)
     window.open(`https://wa.me/8801982780739?text=${message}`, '_blank')
   }
 
@@ -100,9 +100,9 @@ function App() {
       {/* Header Section */}
       <div className="text-center pt-12 pb-8">
         <div className="w-32 h-32 mx-auto mb-6 bg-white rounded-full shadow-lg flex items-center justify-center">
-          <img src="/rose_villa_logo.png" alt="Rose Villa Logo" className="w-20 h-20 object-contain" />
+          <img src="/rose_villa_logo.png" alt="Kop Villa Logo" className="w-20 h-20 object-contain" />
         </div>
-        <h1 className="text-4xl font-bold text-pink-600 mb-2">Rose Villa</h1>
+        <h1 className="text-4xl font-bold text-pink-600 mb-2">Kop Villa</h1>
         <p className="text-xl text-pink-700">Complaint & Feedback System</p>
       </div>
 
