@@ -7,6 +7,38 @@ import { Card, CardContent } from '@/components/ui/card.jsx'
 import { MessageSquare, Mail, Building, Upload, Send, MessageCircle } from 'lucide-react'
 import './App.css'
 
+// Complaints are emailed through FormSubmit (formsubmit.co): free, no account or API key.
+const FORM_ENDPOINT = 'https://formsubmit.co/ajax/iftekharm802@gmail.com'
+const MAX_UPLOAD_BYTES = 9.5 * 1024 * 1024 // FormSubmit accepts up to 10MB of files per submission
+
+// Shrink a photo in the browser so phone pictures upload quickly and stay under the limit.
+const compressImage = (file, maxSide = 1600, quality = 0.8) => new Promise((resolve) => {
+  if (!file.type.startsWith('image/') || file.type === 'image/gif') return resolve(file)
+  const url = URL.createObjectURL(file)
+  const img = new Image()
+  img.onload = () => {
+    URL.revokeObjectURL(url)
+    const scale = Math.min(1, maxSide / Math.max(img.width, img.height))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(img.width * scale)
+    canvas.height = Math.round(img.height * scale)
+    const ctx = canvas.getContext('2d')
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+    canvas.toBlob((blob) => {
+      if (!blob || blob.size >= file.size) return resolve(file)
+      const name = file.name.replace(/\.[^.]+$/, '') + '.jpg'
+      resolve(new File([blob], name, { type: 'image/jpeg' }))
+    }, 'image/jpeg', quality)
+  }
+  img.onerror = () => {
+    URL.revokeObjectURL(url)
+    resolve(file)
+  }
+  img.src = url
+})
+
 function App() {
   const [formData, setFormData] = useState({
     name: '',
@@ -28,16 +60,15 @@ function App() {
     }))
   }
 
-  const handleImageChange = (e) => {
-    const file = e.target.files[0]
-    if (file) {
-      // Check file size (100MB = 100 * 1024 * 1024 bytes)
-      const maxSize = 100 * 1024 * 1024
-      if (file.size > maxSize) {
-        alert('File size is too large. Maximum size allowed is 100MB.')
-        e.target.value = '' // Clear the input
-        return
-      }
+  const handleImageChange = async (e) => {
+    const input = e.target
+    const picked = input.files[0]
+    const file = picked ? await compressImage(picked) : null
+    if (file && file.size > MAX_UPLOAD_BYTES) {
+      alert('This file is too large to send here. Please send it on WhatsApp instead.')
+      input.value = '' // Clear the input
+      setFormData(prev => ({ ...prev, image: null }))
+      return
     }
     setFormData(prev => ({
       ...prev,
@@ -51,22 +82,28 @@ function App() {
     setSubmitStatus(null)
 
     try {
-      // Create FormData for file upload
+      const { name, email, phone, floor, room, complaint, image } = formData
       const formDataToSend = new FormData()
-      Object.keys(formData).forEach(key => {
-        if (formData[key] !== null && formData[key] !== '') {
-          formDataToSend.append(key, formData[key])
-        }
-      })
+      formDataToSend.append('_subject', `New Complaint from Kop Villa - Floor ${floor}, Room ${room}`)
+      formDataToSend.append('_template', 'table')
+      formDataToSend.append('_captcha', 'false')
+      formDataToSend.append('_honey', e.target.elements._honey.value) // spam trap: real people leave it empty
+      formDataToSend.append('Name', name)
+      formDataToSend.append('email', email) // FormSubmit uses this as the Reply-To address
+      if (phone) formDataToSend.append('Phone', phone)
+      formDataToSend.append('Floor', floor)
+      formDataToSend.append('Room', room)
+      formDataToSend.append('Complaint', complaint)
+      if (image) formDataToSend.append('attachment', image)
 
-      // Use backend API endpoint
-      const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'
-      const response = await fetch(`${API_BASE_URL}/api/submit-complaint`, {
+      const response = await fetch(FORM_ENDPOINT, {
         method: 'POST',
+        headers: { Accept: 'application/json' },
         body: formDataToSend
       })
+      const result = await response.json().catch(() => ({}))
 
-      if (response.ok) {
+      if (response.ok && String(result.success) === 'true') {
         setSubmitStatus('success')
         setFormData({
           name: '',
@@ -80,6 +117,7 @@ function App() {
         // Reset file input
         document.getElementById('image-upload').value = ''
       } else {
+        console.error('Complaint was not accepted:', result.message || response.status)
         setSubmitStatus('error')
       }
     } catch (error) {
@@ -122,6 +160,8 @@ function App() {
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-6">
+              {/* Hidden spam trap: bots fill it, people never see it */}
+              <input type="text" name="_honey" tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ display: 'none' }} />
               {/* Personal Information Section */}
               <div>
                 <div className="flex items-center gap-3 mb-4">
@@ -275,7 +315,7 @@ function App() {
                       Click to upload an image or drag and drop
                     </Label>
                     <p className="text-pink-500 text-sm">
-                      Upload images less than 3 MB only. If it's bigger than 3 MB, please use WhatsApp.
+                      Photos are resized automatically before sending. For videos, please use WhatsApp.
                     </p>
                     {formData.image && (
                       <p className="text-green-600 text-sm mt-2 font-medium">

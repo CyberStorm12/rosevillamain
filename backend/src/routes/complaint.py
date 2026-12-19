@@ -8,7 +8,7 @@ from io import BytesIO
 complaint_bp = Blueprint('complaint', __name__)
 
 # Resend API configuration
-RESEND_API_KEY = "re_ZzeJT8C1_HZSHB7ZeJ5Jupxde5zBE4e6D"
+RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "")  # set in the hosting environment, never in code
 RESEND_API_URL = "https://api.resend.com/emails"
 ADMIN_EMAIL = "iftekharm802@gmail.com"  # Email where complaints will be sent
 FROM_EMAIL = "hello@fashionpalletbd.xyz"  # Verified sender email
@@ -77,7 +77,7 @@ def submit_complaint():
                     }), 400
         
         # Prepare email content
-        email_subject = f"New Complaint from Rose Villa - Floor {floor}, Room {room}"
+        email_subject = f"New Complaint from Kop Villa - Floor {floor}, Room {room}"
         
         email_html = f"""
         <!DOCTYPE html>
@@ -99,7 +99,7 @@ def submit_complaint():
         <body>
             <div class="container">
                 <div class="header">
-                    <h1 style="margin: 0;">🏢 Rose Villa - New Complaint</h1>
+                    <h1 style="margin: 0;">🏢 Kop Villa - New Complaint</h1>
                     <p style="margin: 5px 0 0 0; opacity: 0.9;">Complaint & Feedback System</p>
                 </div>
                 
@@ -135,7 +135,7 @@ def submit_complaint():
                 </div>
                 
                 <div class="footer">
-                    <p>This complaint was submitted through the Rose Villa Complaint & Feedback System.</p>
+                    <p>This complaint was submitted through the Kop Villa Complaint & Feedback System.</p>
                     <p>Please respond to the complainant at: <strong>{email}</strong></p>
                 </div>
             </div>
@@ -189,6 +189,6 @@ def health_check():
     """Health check endpoint"""
     return jsonify({
         'status': 'healthy',
-        'service': 'Rose Villa Complaint System'
+        'service': 'Kop Villa Complaint System'
     }), 200
 
