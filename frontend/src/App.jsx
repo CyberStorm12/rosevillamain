@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Button } from '@/components/ui/button.jsx'
 import { Input } from '@/components/ui/input.jsx'
 import { Label } from '@/components/ui/label.jsx'
@@ -7,11 +7,17 @@ import { Card, CardContent } from '@/components/ui/card.jsx'
 import { MessageSquare, Mail, Building, Upload, Send, MessageCircle } from 'lucide-react'
 import './App.css'
 
-// Complaints are emailed through FormSubmit (formsubmit.co): free, no account or API key.
-// The random string is FormSubmit's alias for the admin inbox, so the address stays out of the page.
-// A normal form post is used (not AJAX) because FormSubmit only attaches photos on normal posts.
-const FORM_ACTION = 'https://formsubmit.co/7afc24a9eb24d83d6095f89129fa3135'
-const MAX_UPLOAD_BYTES = 9.5 * 1024 * 1024 // FormSubmit accepts up to 10MB of files per submission
+// Complaints go to this site's own Vercel function (api/submit-complaint.js), which emails them via Resend.
+const SUBMIT_URL = '/api/submit-complaint'
+const SUBMIT_TIMEOUT_MS = 30000
+const MAX_UPLOAD_BYTES = 3 * 1024 * 1024 // after base64 this stays under Vercel's 4.5MB request limit
+
+const readAsBase64 = (file) => new Promise((resolve, reject) => {
+  const reader = new FileReader()
+  reader.onload = () => resolve(String(reader.result).split(',')[1] || '')
+  reader.onerror = () => reject(reader.error)
+  reader.readAsDataURL(file)
+})
 
 // Shrink a photo in the browser so phone pictures upload quickly and stay under the limit.
 const compressImage = (file, maxSide = 1600, quality = 0.8) => new Promise((resolve) => {
@@ -78,68 +84,62 @@ function App() {
     }))
   }
 
-  // FormSubmit sends the visitor back here with ?submitted=1 once the complaint is emailed.
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search)
-    if (params.get('submitted') === '1') {
-      setSubmitStatus('success')
-      window.history.replaceState(null, '', window.location.pathname)
-      setTimeout(() => document.getElementById('submit-status')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 100)
-    }
-    // If the visitor taps Back from FormSubmit, the page comes back from cache: re-enable the button.
-    const onPageShow = (event) => { if (event.persisted) setIsSubmitting(false) }
-    window.addEventListener('pageshow', onPageShow)
-    return () => window.removeEventListener('pageshow', onPageShow)
-  }, [])
-
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
     setIsSubmitting(true)
     setSubmitStatus(null)
 
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), SUBMIT_TIMEOUT_MS)
     try {
       const { name, email, phone, floor, room, complaint, image } = formData
-      const post = document.createElement('form')
-      post.method = 'POST'
-      post.action = FORM_ACTION
-      post.enctype = 'multipart/form-data'
-      post.style.display = 'none'
-      const add = (key, value) => {
-        const input = document.createElement('input')
-        input.type = 'hidden'
-        input.name = key
-        input.value = value
-        post.appendChild(input)
+      const payload = {
+        name,
+        email,
+        phone,
+        floor,
+        room,
+        complaint,
+        _honey: e.target.elements._honey.value // spam trap: real people leave it empty
       }
-      add('_subject', `New Complaint from Kop Villa - Floor ${floor}, Room ${room}`)
-      add('_template', 'table')
-      add('_captcha', 'false')
-      add('_next', `${window.location.origin}${window.location.pathname}?submitted=1`)
-      add('_honey', e.target.elements._honey.value) // spam trap: real people leave it empty
-      add('Name', name)
-      add('email', email) // FormSubmit uses this as the Reply-To address
-      if (phone) add('Phone', phone)
-      add('Floor', floor)
-      add('Room', room)
-      add('Complaint', complaint)
       if (image) {
-        try {
-          const fileInput = document.createElement('input')
-          fileInput.type = 'file'
-          fileInput.name = 'attachment'
-          const files = new DataTransfer()
-          files.items.add(image)
-          fileInput.files = files.files
-          post.appendChild(fileInput)
-        } catch (error) {
-          console.error('This browser cannot attach the photo; sending the complaint without it.', error)
+        payload.image = {
+          filename: image.name,
+          contentType: image.type || 'image/jpeg',
+          data: await readAsBase64(image)
         }
       }
-      document.body.appendChild(post)
-      post.submit() // the browser goes to FormSubmit, then comes back with ?submitted=1
+
+      const response = await fetch(SUBMIT_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: controller.signal
+      })
+      const result = await response.json().catch(() => ({}))
+
+      if (response.ok && result.success) {
+        setSubmitStatus('success')
+        setFormData({
+          name: '',
+          email: '',
+          phone: '',
+          floor: '',
+          room: '',
+          complaint: '',
+          image: null
+        })
+        // Reset file input
+        document.getElementById('image-upload').value = ''
+      } else {
+        console.error('Complaint was not accepted:', result.message || response.status)
+        setSubmitStatus('error')
+      }
     } catch (error) {
       console.error('Error submitting complaint:', error)
       setSubmitStatus('error')
+    } finally {
+      clearTimeout(timer)
       setIsSubmitting(false)
     }
   }
@@ -373,7 +373,7 @@ function App() {
               {submitStatus === 'error' && (
                 <div className="p-4 bg-red-50 border border-red-200 rounded-xl">
                   <p className="text-red-800 font-medium text-center">
-                    ❌ There was an error submitting your complaint. Please try again or contact us directly.
+                    ❌ Your complaint could not be sent. Please try again, or send it to us on WhatsApp below.
                   </p>
                 </div>
               )}
