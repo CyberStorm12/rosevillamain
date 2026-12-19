@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button.jsx'
 import { Input } from '@/components/ui/input.jsx'
 import { Label } from '@/components/ui/label.jsx'
@@ -8,7 +8,9 @@ import { MessageSquare, Mail, Building, Upload, Send, MessageCircle } from 'luci
 import './App.css'
 
 // Complaints are emailed through FormSubmit (formsubmit.co): free, no account or API key.
-const FORM_ENDPOINT = 'https://formsubmit.co/ajax/iftekharm802@gmail.com'
+// The random string is FormSubmit's alias for the admin inbox, so the address stays out of the page.
+// A normal form post is used (not AJAX) because FormSubmit only attaches photos on normal posts.
+const FORM_ACTION = 'https://formsubmit.co/7afc24a9eb24d83d6095f89129fa3135'
 const MAX_UPLOAD_BYTES = 9.5 * 1024 * 1024 // FormSubmit accepts up to 10MB of files per submission
 
 // Shrink a photo in the browser so phone pictures upload quickly and stay under the limit.
@@ -76,54 +78,68 @@ function App() {
     }))
   }
 
-  const handleSubmit = async (e) => {
+  // FormSubmit sends the visitor back here with ?submitted=1 once the complaint is emailed.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('submitted') === '1') {
+      setSubmitStatus('success')
+      window.history.replaceState(null, '', window.location.pathname)
+      setTimeout(() => document.getElementById('submit-status')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 100)
+    }
+    // If the visitor taps Back from FormSubmit, the page comes back from cache: re-enable the button.
+    const onPageShow = (event) => { if (event.persisted) setIsSubmitting(false) }
+    window.addEventListener('pageshow', onPageShow)
+    return () => window.removeEventListener('pageshow', onPageShow)
+  }, [])
+
+  const handleSubmit = (e) => {
     e.preventDefault()
     setIsSubmitting(true)
     setSubmitStatus(null)
 
     try {
       const { name, email, phone, floor, room, complaint, image } = formData
-      const formDataToSend = new FormData()
-      formDataToSend.append('_subject', `New Complaint from Kop Villa - Floor ${floor}, Room ${room}`)
-      formDataToSend.append('_template', 'table')
-      formDataToSend.append('_captcha', 'false')
-      formDataToSend.append('_honey', e.target.elements._honey.value) // spam trap: real people leave it empty
-      formDataToSend.append('Name', name)
-      formDataToSend.append('email', email) // FormSubmit uses this as the Reply-To address
-      if (phone) formDataToSend.append('Phone', phone)
-      formDataToSend.append('Floor', floor)
-      formDataToSend.append('Room', room)
-      formDataToSend.append('Complaint', complaint)
-      if (image) formDataToSend.append('attachment', image)
-
-      const response = await fetch(FORM_ENDPOINT, {
-        method: 'POST',
-        headers: { Accept: 'application/json' },
-        body: formDataToSend
-      })
-      const result = await response.json().catch(() => ({}))
-
-      if (response.ok && String(result.success) === 'true') {
-        setSubmitStatus('success')
-        setFormData({
-          name: '',
-          email: '',
-          phone: '',
-          floor: '',
-          room: '',
-          complaint: '',
-          image: null
-        })
-        // Reset file input
-        document.getElementById('image-upload').value = ''
-      } else {
-        console.error('Complaint was not accepted:', result.message || response.status)
-        setSubmitStatus('error')
+      const post = document.createElement('form')
+      post.method = 'POST'
+      post.action = FORM_ACTION
+      post.enctype = 'multipart/form-data'
+      post.style.display = 'none'
+      const add = (key, value) => {
+        const input = document.createElement('input')
+        input.type = 'hidden'
+        input.name = key
+        input.value = value
+        post.appendChild(input)
       }
+      add('_subject', `New Complaint from Kop Villa - Floor ${floor}, Room ${room}`)
+      add('_template', 'table')
+      add('_captcha', 'false')
+      add('_next', `${window.location.origin}${window.location.pathname}?submitted=1`)
+      add('_honey', e.target.elements._honey.value) // spam trap: real people leave it empty
+      add('Name', name)
+      add('email', email) // FormSubmit uses this as the Reply-To address
+      if (phone) add('Phone', phone)
+      add('Floor', floor)
+      add('Room', room)
+      add('Complaint', complaint)
+      if (image) {
+        try {
+          const fileInput = document.createElement('input')
+          fileInput.type = 'file'
+          fileInput.name = 'attachment'
+          const files = new DataTransfer()
+          files.items.add(image)
+          fileInput.files = files.files
+          post.appendChild(fileInput)
+        } catch (error) {
+          console.error('This browser cannot attach the photo; sending the complaint without it.', error)
+        }
+      }
+      document.body.appendChild(post)
+      post.submit() // the browser goes to FormSubmit, then comes back with ?submitted=1
     } catch (error) {
       console.error('Error submitting complaint:', error)
       setSubmitStatus('error')
-    } finally {
       setIsSubmitting(false)
     }
   }
@@ -347,7 +363,7 @@ function App() {
 
               {/* Status Messages */}
               {submitStatus === 'success' && (
-                <div className="p-4 bg-green-50 border border-green-200 rounded-xl">
+                <div id="submit-status" className="p-4 bg-green-50 border border-green-200 rounded-xl">
                   <p className="text-green-800 font-medium text-center">
                     ✅ Your complaint has been submitted successfully! We will get back to you soon.
                   </p>
