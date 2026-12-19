@@ -18,6 +18,18 @@ const ISSUES = [
 ]
 const DEFAULT_HINT = 'What happened, and where?'
 
+// Numbers shown at the bottom of the page. `tel` is what the phone dials, `show` is what people read.
+const MANAGEMENT_NUMBERS = [
+  { label: 'Problem solutions', numbers: [{ show: '+880 1982 780739', tel: '+8801982780739' }] },
+  { label: 'Rent related queries only', numbers: [{ show: '+880 1946 261574', tel: '+8801946261574' }] },
+  { label: 'Anything else', numbers: [{ show: '+880 1982 780739', tel: '+8801982780739' }] }
+]
+const EMERGENCY_NUMBERS = [
+  { label: 'Emergency', numbers: [{ show: '999', tel: '999' }], urgent: true },
+  { label: 'Fire service', numbers: [{ show: '102', tel: '102' }, { show: '01901-020962', tel: '01901020962' }] },
+  { label: 'Police', numbers: [{ show: '02997752220', tel: '02997752220' }, { show: '01320-096391', tel: '01320096391' }] }
+]
+
 const EMPTY_FORM = { name: '', email: '', phone: '', floor: '', room: '', complaint: '', issue: '', image: null }
 
 const readAsBase64 = (file) => new Promise((resolve, reject) => {
@@ -71,6 +83,7 @@ const Icon = ({ d, size = 20, width = 1.9, className, children }) => (
 
 const ChatIcon = (props) => <Icon {...props} d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
 const ArrowUpRight = (props) => <Icon {...props}><path d="M7 17 17 7" /><path d="M8 7h9v9" /></Icon>
+const PhoneIcon = (props) => <Icon {...props} d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2Z" />
 const ArrowRight = (props) => <Icon {...props}><path d="M5 12h14" /><path d="m13 6 6 6-6 6" /></Icon>
 const CameraIcon = (props) => (
   <Icon {...props}>
@@ -138,6 +151,31 @@ function RotatingWords() {
       </div>
       <span className="rv-sr">{WORDS.join(' ')}</span>
     </>
+  )
+}
+
+function NumberList({ items }) {
+  return (
+    <ul className="rv-calls">
+      {items.map((item) => (
+        <li key={item.label} className="rv-call">
+          <span className="rv-call__label">{item.label}</span>
+          <span className="rv-call__nums">
+            {item.numbers.map((number) => (
+              <a
+                key={number.tel}
+                className={`rv-num${item.urgent ? ' rv-num--urgent' : ''}`}
+                href={`tel:${number.tel}`}
+                aria-label={`Call ${item.label}, ${number.show}`}
+              >
+                <PhoneIcon size={16} width={2} />
+                {number.show}
+              </a>
+            ))}
+          </span>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -259,7 +297,7 @@ function App() {
             </div>
           </header>
 
-          <p className="rv-kicker">SOMETHING WRONG AT HOME?</p>
+          <p className="rv-kicker">SOMETHING WRONG AT ROSE VILLA?</p>
           <RotatingWords />
           <p className="rv-tagline">Tell us. We&apos;ll sort it out.</p>
 
@@ -400,7 +438,24 @@ function App() {
         </form>
       </div>
 
-      <p className="rv-footer">Rose Villa · Complaint &amp; Feedback</p>
+      <footer className="rv-contacts" aria-labelledby="numbers-title">
+        <div className="rv-contacts__head">
+          <h2 id="numbers-title">Useful numbers</h2>
+          <p>Tap a number to call.</p>
+        </div>
+
+        <div className="rv-card">
+          <p className="rv-mono">MANAGEMENT</p>
+          <NumberList items={MANAGEMENT_NUMBERS} />
+        </div>
+
+        <div className="rv-card rv-card--sos">
+          <p className="rv-mono">EMERGENCY</p>
+          <NumberList items={EMERGENCY_NUMBERS} />
+        </div>
+
+        <p className="rv-footer">Rose Villa · Complaint &amp; Feedback</p>
+      </footer>
     </div>
   )
 }
