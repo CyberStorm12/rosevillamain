@@ -1,16 +1,24 @@
-import { useState } from 'react'
-import { Button } from '@/components/ui/button.jsx'
-import { Input } from '@/components/ui/input.jsx'
-import { Label } from '@/components/ui/label.jsx'
-import { Textarea } from '@/components/ui/textarea.jsx'
-import { Card, CardContent } from '@/components/ui/card.jsx'
-import { MessageSquare, Mail, Building, Upload, Send, MessageCircle } from 'lucide-react'
-import './App.css'
+import { useEffect, useRef, useState } from 'react'
+import './ticket.css'
 
 // Complaints go to this site's own Vercel function (api/submit-complaint.js), which emails them via Resend.
 const SUBMIT_URL = '/api/submit-complaint'
 const SUBMIT_TIMEOUT_MS = 30000
 const MAX_UPLOAD_BYTES = 3 * 1024 * 1024 // after base64 this stays under Vercel's 4.5MB request limit
+const WHATSAPP_URL = `https://wa.me/8801982780739?text=${encodeURIComponent('Hello, I would like to submit a complaint/feedback for Rose Villa.')}`
+
+const WORDS = ['পানি নাই?', 'কারেন্ট নেই?', 'গ্যাস নেই?', 'ছোটখাটো সমস্যা?']
+
+const ISSUES = [
+  { id: 'Water', d: 'M12 3.5s6 6.4 6 10.6a6 6 0 0 1-12 0c0-4.2 6-10.6 6-10.6Z', hint: 'e.g. No water in the kitchen tap since morning' },
+  { id: 'Electricity', d: 'M13 2.5 4.5 13.5H11l-1 8 8.5-11H12l1-8Z', hint: 'e.g. The bedroom lights went out and the breaker keeps tripping' },
+  { id: 'Gas', d: 'M12 21.5c3.9 0 6.8-2.7 6.8-6.4 0-4.2-3.8-6.6-4.8-10.9-2.5 1.9-3.9 4.4-3.9 6.8-1.1-.8-1.9-1.9-2.2-3-1.6 1.6-2.7 3.7-2.7 7.1 0 3.7 2.9 6.4 6.8 6.4Z', hint: 'e.g. Very low gas pressure on the stove' },
+  { id: 'Cleaning', d: 'M12 4c.7 4.6 2.4 7.3 8 8-5.6.7-7.3 3.4-8 8-.7-4.6-2.4-7.3-8-8 5.6-.7 7.3-3.4 8-8Z', hint: 'e.g. The stairs on our floor need cleaning' },
+  { id: 'Other', d: 'M4.5 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0Z M10.5 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0Z M16.5 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0Z', hint: 'Tell us what happened, and where' }
+]
+const DEFAULT_HINT = 'What happened, and where?'
+
+const EMPTY_FORM = { name: '', email: '', phone: '', floor: '', room: '', complaint: '', issue: '', image: null }
 
 const readAsBase64 = (file) => new Promise((resolve, reject) => {
   const reader = new FileReader()
@@ -47,52 +55,144 @@ const compressImage = (file, maxSide = 1600, quality = 0.8) => new Promise((reso
   img.src = url
 })
 
+const todayLabel = () =>
+  new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Dhaka' })
+    .format(new Date())
+    .toUpperCase()
+
+const prefersReducedMotion = () =>
+  typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+const Icon = ({ d, size = 20, width = 1.9, className, children }) => (
+  <svg aria-hidden="true" className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={width} strokeLinecap="round" strokeLinejoin="round">
+    {d ? <path d={d} /> : children}
+  </svg>
+)
+
+const ChatIcon = (props) => <Icon {...props} d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
+const ArrowUpRight = (props) => <Icon {...props}><path d="M7 17 17 7" /><path d="M8 7h9v9" /></Icon>
+const ArrowRight = (props) => <Icon {...props}><path d="M5 12h14" /><path d="m13 6 6 6-6 6" /></Icon>
+const CameraIcon = (props) => (
+  <Icon {...props}>
+    <path d="M14.5 4h-5L7.5 6.5H5a2 2 0 0 0-2 2V18a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5a2 2 0 0 0-2-2h-2.5Z" />
+    <circle cx="12" cy="13" r="3.5" />
+  </Icon>
+)
+
+// The big Bengali line in the header: slides to the next question every couple of seconds.
+// It stays still on the first line when the person has asked their device for reduced motion.
+function RotatingWords() {
+  const [index, setIndex] = useState(0)
+  const [snapping, setSnapping] = useState(false)
+  const indexRef = useRef(0)
+
+  useEffect(() => {
+    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+    let timer = null
+    let snap = null
+
+    const stop = () => {
+      clearInterval(timer)
+      clearTimeout(snap)
+      timer = null
+    }
+    const tick = () => {
+      const next = indexRef.current + 1
+      indexRef.current = next
+      setSnapping(false)
+      setIndex(next)
+      if (next >= WORDS.length) {
+        // We slid onto the copy of the first word; jump back to the real one without animating.
+        snap = setTimeout(() => {
+          indexRef.current = 0
+          setSnapping(true)
+          setIndex(0)
+        }, 650)
+      }
+    }
+    const sync = () => {
+      if (mq?.matches) {
+        stop()
+        indexRef.current = 0
+        setSnapping(true)
+        setIndex(0)
+      } else if (!timer) {
+        timer = setInterval(tick, 2200)
+      }
+    }
+
+    sync()
+    mq?.addEventListener?.('change', sync)
+    return () => {
+      stop()
+      mq?.removeEventListener?.('change', sync)
+    }
+  }, [])
+
+  return (
+    <>
+      <div className="rv-words" aria-hidden="true">
+        <div className={`rv-words__strip${snapping ? ' is-snapping' : ''}`} style={{ transform: `translateY(${-index * 1.5}em)` }}>
+          {[...WORDS, WORDS[0]].map((word, i) => <span key={i}>{word}</span>)}
+        </div>
+      </div>
+      <span className="rv-sr">{WORDS.join(' ')}</span>
+    </>
+  )
+}
+
 function App() {
-  const [formData, setFormData] = useState({
-    name: '',
-    email: '',
-    phone: '',
-    floor: '',
-    room: '',
-    complaint: '',
-    image: null
-  })
+  const [formData, setFormData] = useState(EMPTY_FORM)
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [submitStatus, setSubmitStatus] = useState(null)
+  const [sent, setSent] = useState(false)
+  const [errorMessage, setErrorMessage] = useState('')
+  const [photoNote, setPhotoNote] = useState('')
+  const fileInputRef = useRef(null)
+  const ticketRef = useRef(null)
+  const today = todayLabel()
+  const locked = isSubmitting || sent
+  const activeIssue = ISSUES.find((issue) => issue.id === formData.issue)
 
   const handleInputChange = (e) => {
     const { name, value } = e.target
-    setFormData(prev => ({
-      ...prev,
-      [name]: value
-    }))
+    setFormData((prev) => ({ ...prev, [name]: value }))
+  }
+
+  const pickIssue = (id) => {
+    setFormData((prev) => ({ ...prev, issue: prev.issue === id ? '' : id }))
+  }
+
+  const clearPhoto = () => {
+    if (fileInputRef.current) fileInputRef.current.value = ''
+    setFormData((prev) => ({ ...prev, image: null }))
   }
 
   const handleImageChange = async (e) => {
-    const input = e.target
-    const picked = input.files[0]
-    const file = picked ? await compressImage(picked) : null
-    if (file && file.size > MAX_UPLOAD_BYTES) {
-      alert('This file is too large to send here. Please send it on WhatsApp instead.')
-      input.value = '' // Clear the input
-      setFormData(prev => ({ ...prev, image: null }))
+    const picked = e.target.files[0]
+    setPhotoNote('')
+    if (!picked) {
+      setFormData((prev) => ({ ...prev, image: null }))
       return
     }
-    setFormData(prev => ({
-      ...prev,
-      image: file
-    }))
+    const file = await compressImage(picked)
+    if (file.size > MAX_UPLOAD_BYTES) {
+      clearPhoto()
+      setPhotoNote('This photo is too large to send here. Please send it on WhatsApp instead.')
+      return
+    }
+    setFormData((prev) => ({ ...prev, image: file }))
   }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+    if (locked) return
     setIsSubmitting(true)
-    setSubmitStatus(null)
+    setErrorMessage('')
 
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), SUBMIT_TIMEOUT_MS)
     try {
-      const { name, email, phone, floor, room, complaint, image } = formData
+      const { name, email, phone, floor, room, complaint, issue, image } = formData
       const payload = {
         name,
         email,
@@ -100,6 +200,7 @@ function App() {
         floor,
         room,
         complaint,
+        issue,
         _honey: e.target.elements._honey.value // spam trap: real people leave it empty
       }
       if (image) {
@@ -119,295 +220,189 @@ function App() {
       const result = await response.json().catch(() => ({}))
 
       if (response.ok && result.success) {
-        setSubmitStatus('success')
-        setFormData({
-          name: '',
-          email: '',
-          phone: '',
-          floor: '',
-          room: '',
-          complaint: '',
-          image: null
-        })
-        // Reset file input
-        document.getElementById('image-upload').value = ''
+        setSent(true)
       } else {
         console.error('Complaint was not accepted:', result.message || response.status)
-        setSubmitStatus('error')
+        setErrorMessage(response.status === 400 && result.message ? result.message : 'Your complaint could not be sent.')
       }
     } catch (error) {
       console.error('Error submitting complaint:', error)
-      setSubmitStatus('error')
+      setErrorMessage('Your complaint could not be sent.')
     } finally {
       clearTimeout(timer)
       setIsSubmitting(false)
     }
   }
 
-  const handleWhatsApp = () => {
-    const message = encodeURIComponent(`Hello, I would like to submit a complaint/feedback for Kop Villa.`)
-    window.open(`https://wa.me/8801982780739?text=${message}`, '_blank')
+  const startNewTicket = () => {
+    setFormData(EMPTY_FORM)
+    if (fileInputRef.current) fileInputRef.current.value = ''
+    setPhotoNote('')
+    setErrorMessage('')
+    setSent(false)
+    ticketRef.current?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' })
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-pink-100 via-pink-50 to-pink-100">
-      {/* Header Section */}
-      <div className="text-center pt-12 pb-8">
-        <div className="w-32 h-32 mx-auto mb-6 bg-white rounded-full shadow-lg flex items-center justify-center">
-          <img src="/rose_villa_logo.png" alt="Kop Villa Logo" className="w-20 h-20 object-contain" />
-        </div>
-        <h1 className="text-4xl font-bold text-pink-600 mb-2">Kop Villa</h1>
-        <p className="text-xl text-pink-700">Complaint & Feedback System</p>
-      </div>
+    <div className="rv-page">
+      <section className="rv-hero">
+        <span className="rv-ring rv-ring--lg" aria-hidden="true" />
+        <span className="rv-ring rv-ring--sm" aria-hidden="true" />
+        <div className="rv-hero__inner">
+          <header className="rv-brand">
+            <div className="rv-brand__logo">
+              <img src="/rose_villa_logo.png" alt="Rose Villa logo" width="30" height="26" />
+            </div>
+            <div>
+              <h1>Rose Villa</h1>
+              <p>Complaint &amp; Feedback</p>
+            </div>
+          </header>
 
-      {/* Main Form Card */}
-      <div className="max-w-md mx-auto px-4 pb-8">
-        <Card className="bg-white rounded-3xl shadow-xl border-0 overflow-hidden">
-          <CardContent className="p-6">
-            {/* Submit Your Complaint Header */}
-            <div className="flex items-center gap-3 mb-6">
-              <div className="w-12 h-12 bg-pink-500 rounded-full flex items-center justify-center">
-                <MessageSquare className="w-6 h-6 text-white" />
-              </div>
-              <div>
-                <h2 className="text-2xl font-bold text-pink-800">Submit Your Complaint</h2>
-                <p className="text-pink-600 text-sm">We value your feedback and will address your concerns promptly</p>
+          <p className="rv-kicker">SOMETHING WRONG AT HOME?</p>
+          <RotatingWords />
+          <p className="rv-tagline">Tell us. We&apos;ll sort it out.</p>
+
+          <a className="rv-wa" href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer">
+            <span className="rv-wa__icon"><ChatIcon size={24} /></span>
+            <span className="rv-wa__text">
+              <span className="rv-wa__title">WhatsApp us</span>
+              <span className="rv-wa__sub">Quickest way to reach us</span>
+            </span>
+            <ArrowUpRight size={20} width={2} />
+          </a>
+        </div>
+      </section>
+
+      <div className="rv-ticket-wrap" ref={ticketRef}>
+        <form className="rv-ticket" aria-labelledby="ticket-title" onSubmit={handleSubmit}>
+          {/* Hidden spam trap: bots fill it, people never see it */}
+          <input type="text" name="_honey" tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ display: 'none' }} />
+
+          <div className="rv-ticket__head">
+            <div>
+              <p id="ticket-title" className="rv-ticket__kicker">COMPLAINT TICKET</p>
+              <h2 className="rv-ticket__title">What&apos;s wrong?</h2>
+            </div>
+            <p className="rv-date">DATE<strong>{today}</strong></p>
+          </div>
+
+          <div className="rv-section">
+            <div className="rv-group" role="group" aria-labelledby="issue-label">
+              <p id="issue-label" className="rv-mono">ISSUE</p>
+              <div className="rv-chips">
+                {ISSUES.map((issue) => (
+                  <button
+                    key={issue.id}
+                    type="button"
+                    className="rv-chip"
+                    aria-pressed={formData.issue === issue.id}
+                    onClick={() => pickIssue(issue.id)}
+                    disabled={locked}
+                  >
+                    <Icon d={issue.d} size={16} width={2} />
+                    {issue.id}
+                  </button>
+                ))}
               </div>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-6">
-              {/* Hidden spam trap: bots fill it, people never see it */}
-              <input type="text" name="_honey" tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ display: 'none' }} />
-              {/* Personal Information Section */}
-              <div>
-                <div className="flex items-center gap-3 mb-4">
-                  <div className="w-10 h-10 bg-pink-500 rounded-full flex items-center justify-center">
-                    <Mail className="w-5 h-5 text-white" />
-                  </div>
-                  <h3 className="text-xl font-bold text-pink-800">Personal Information</h3>
-                </div>
-                
-                <div className="space-y-4">
-                  <div>
-                    <Label className="text-pink-800 font-semibold text-base mb-2 block">
-                      Full Name <span className="text-red-500">*</span>
-                    </Label>
-                    <Input
-                      name="name"
-                      type="text"
-                      value={formData.name}
-                      onChange={handleInputChange}
-                      required
-                      className="bg-pink-50 border-pink-200 rounded-xl h-12 text-base focus:border-pink-400 focus:ring-pink-400"
-                      placeholder="Enter your full name"
-                    />
-                  </div>
-                  
-                  <div>
-                    <Label className="text-pink-800 font-semibold text-base mb-2 block">
-                      Email Address <span className="text-red-500">*</span>
-                    </Label>
-                    <Input
-                      name="email"
-                      type="email"
-                      value={formData.email}
-                      onChange={handleInputChange}
-                      required
-                      className="bg-pink-50 border-pink-200 rounded-xl h-12 text-base focus:border-pink-400 focus:ring-pink-400"
-                      placeholder="Enter your email"
-                    />
-                  </div>
-                  
-                  <div>
-                    <Label className="text-pink-800 font-semibold text-base mb-2 block">
-                      Phone Number <span className="text-pink-500 text-sm ml-2">Optional</span>
-                    </Label>
-                    <Input
-                      name="phone"
-                      type="tel"
-                      value={formData.phone}
-                      onChange={handleInputChange}
-                      className="bg-pink-50 border-pink-200 rounded-xl h-12 text-base focus:border-pink-400 focus:ring-pink-400"
-                      placeholder="Enter your phone number"
-                    />
-                  </div>
-                </div>
-              </div>
+            <div className="rv-boxes">
+              <label className="rv-box">
+                <span className="rv-mono">FLOOR</span>
+                <input name="floor" type="text" value={formData.floor} onChange={handleInputChange} required placeholder="3" autoComplete="off" disabled={locked} />
+              </label>
+              <label className="rv-box">
+                <span className="rv-mono">ROOM</span>
+                <input name="room" type="text" value={formData.room} onChange={handleInputChange} required placeholder="3B" autoComplete="off" disabled={locked} />
+              </label>
+            </div>
 
-              {/* Location Details Section */}
-              <div>
-                <div className="flex items-center gap-3 mb-4">
-                  <div className="w-10 h-10 bg-pink-500 rounded-full flex items-center justify-center">
-                    <Building className="w-5 h-5 text-white" />
-                  </div>
-                  <h3 className="text-xl font-bold text-pink-800">Location Details</h3>
-                </div>
-                
-                <div className="space-y-4">
-                  <div>
-                    <Label className="text-pink-800 font-semibold text-base mb-2 block">
-                      Floor Number <span className="text-red-500">*</span>
-                    </Label>
-                    <Input
-                      name="floor"
-                      type="text"
-                      value={formData.floor}
-                      onChange={handleInputChange}
-                      required
-                      className="bg-pink-50 border-pink-200 rounded-xl h-12 text-base focus:border-pink-400 focus:ring-pink-400"
-                      placeholder="e.g., 3rd Floor, Ground Floor"
-                    />
-                  </div>
-                  
-                  <div>
-                    <Label className="text-pink-800 font-semibold text-base mb-2 block">
-                      Room Number <span className="text-red-500">*</span>
-                    </Label>
-                    <Input
-                      name="room"
-                      type="text"
-                      value={formData.room}
-                      onChange={handleInputChange}
-                      required
-                      className="bg-pink-50 border-pink-200 rounded-xl h-12 text-base focus:border-pink-400 focus:ring-pink-400"
-                      placeholder="e.g., 301, A-12"
-                    />
-                  </div>
-                </div>
-              </div>
+            <label className="rv-field">
+              <span className="rv-mono">DETAILS</span>
+              <textarea
+                name="complaint"
+                rows={3}
+                value={formData.complaint}
+                onChange={handleInputChange}
+                required
+                placeholder={activeIssue ? activeIssue.hint : DEFAULT_HINT}
+                disabled={locked}
+              />
+            </label>
 
-              {/* Complaint Details Section */}
-              <div>
-                <div className="flex items-center gap-3 mb-4">
-                  <div className="w-10 h-10 bg-pink-500 rounded-full flex items-center justify-center">
-                    <MessageSquare className="w-5 h-5 text-white" />
-                  </div>
-                  <h3 className="text-xl font-bold text-pink-800">Complaint Details</h3>
-                </div>
-                
-                <div>
-                  <Label className="text-pink-800 font-semibold text-base mb-2 block">
-                    Describe your complaint in detail <span className="text-red-500">*</span>
-                  </Label>
-                  <Textarea
-                    name="complaint"
-                    value={formData.complaint}
-                    onChange={handleInputChange}
-                    required
-                    rows={4}
-                    className="bg-pink-50 border-pink-200 rounded-xl text-base focus:border-pink-400 focus:ring-pink-400 resize-none"
-                    placeholder="Please provide detailed information about your complaint or feedback..."
-                  />
-                </div>
-              </div>
+            <div className="rv-photo-wrap">
+              <label className="rv-photo">
+                <CameraIcon size={22} width={1.8} className="rv-photo__icon" />
+                <span className="rv-photo__label">{formData.image ? formData.image.name : 'Attach a photo'}</span>
+                <span className="rv-photo__hint">{formData.image ? 'Change' : 'Optional'}</span>
+                <input ref={fileInputRef} id="image-upload" name="image" type="file" accept="image/*" onChange={handleImageChange} disabled={locked} />
+              </label>
+              {formData.image && !locked && (
+                <button type="button" className="rv-text-btn" onClick={clearPhoto}>Remove photo</button>
+              )}
+              {photoNote && <p className="rv-note" role="alert">{photoNote}</p>}
+              {!photoNote && !formData.image && <p className="rv-note">Videos? Send them on WhatsApp.</p>}
+            </div>
+          </div>
 
-              {/* Supporting Evidence Section */}
-              <div>
-                <div className="flex items-center gap-3 mb-4">
-                  <div className="w-10 h-10 bg-pink-500 rounded-full flex items-center justify-center">
-                    <Upload className="w-5 h-5 text-white" />
-                  </div>
-                  <h3 className="text-xl font-bold text-pink-800">Supporting Evidence</h3>
-                </div>
-                
-                <div>
-                  <Label className="text-pink-800 font-semibold text-base mb-2 block">
-                    Upload Image <span className="text-pink-500 text-sm ml-2">Optional</span>
-                  </Label>
-                  <div className="border-2 border-dashed border-pink-300 rounded-xl p-8 text-center bg-pink-25">
-                    <Upload className="w-12 h-12 text-pink-400 mx-auto mb-4" />
-                    <Input
-                      id="image-upload"
-                      name="image"
-                      type="file"
-                      accept="image/*"
-                      onChange={handleImageChange}
-                      className="hidden"
-                    />
-                    <Label
-                      htmlFor="image-upload"
-                      className="cursor-pointer text-pink-600 font-medium text-base block mb-2"
-                    >
-                      Click to upload an image or drag and drop
-                    </Label>
-                    <p className="text-pink-500 text-sm">
-                      Photos are resized automatically before sending. For videos, please use WhatsApp.
-                    </p>
-                    {formData.image && (
-                      <p className="text-green-600 text-sm mt-2 font-medium">
-                        Selected: {formData.image.name}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              </div>
+          <div className="rv-perf" aria-hidden="true"><span /></div>
 
-              {/* Submit Button */}
-              <Button
-                type="submit"
-                disabled={isSubmitting}
-                className="w-full bg-gradient-to-r from-pink-500 to-pink-600 hover:from-pink-600 hover:to-pink-700 text-white font-bold py-4 text-lg rounded-xl h-14"
-              >
+          <div className="rv-stub">
+            {sent && (
+              <div className="rv-stamp" aria-hidden="true">
+                <span className="rv-stamp__word">RECEIVED</span>
+                <span className="rv-stamp__date">{today}</span>
+              </div>
+            )}
+            <p className="rv-mono">YOUR DETAILS</p>
+            <label className="rv-line">
+              Name
+              <input name="name" type="text" value={formData.name} onChange={handleInputChange} required placeholder="Your full name" autoComplete="name" disabled={locked} />
+            </label>
+            <label className="rv-line">
+              Email
+              <input name="email" type="email" value={formData.email} onChange={handleInputChange} required placeholder="you@email.com" autoComplete="email" disabled={locked} />
+            </label>
+            <label className="rv-line">
+              Phone · optional
+              <input name="phone" type="tel" value={formData.phone} onChange={handleInputChange} placeholder="01XXXXXXXXX" autoComplete="tel" disabled={locked} />
+            </label>
+
+            {sent ? (
+              <div id="submit-status" className="rv-done" role="status">
+                <p className="rv-done__title">Ticket received.</p>
+                <p className="rv-done__text">It is with Rose Villa management now. If it is urgent, WhatsApp us too.</p>
+                <button type="button" className="rv-outline-btn" onClick={startNewTicket}>New ticket</button>
+              </div>
+            ) : (
+              <button type="submit" className="rv-send" disabled={isSubmitting}>
                 {isSubmitting ? (
                   <>
-                    <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
-                    Submitting...
+                    <span className="rv-spinner" aria-hidden="true" />
+                    Sending…
                   </>
                 ) : (
                   <>
-                    <Send className="w-5 h-5 mr-2" />
-                    Submit Complaint
+                    Stamp &amp; send
+                    <ArrowRight size={20} width={2} />
                   </>
                 )}
-              </Button>
+              </button>
+            )}
 
-              {/* Status Messages */}
-              {submitStatus === 'success' && (
-                <div id="submit-status" className="p-4 bg-green-50 border border-green-200 rounded-xl">
-                  <p className="text-green-800 font-medium text-center">
-                    ✅ Your complaint has been submitted successfully! We will get back to you soon.
-                  </p>
-                </div>
-              )}
-              
-              {submitStatus === 'error' && (
-                <div className="p-4 bg-red-50 border border-red-200 rounded-xl">
-                  <p className="text-red-800 font-medium text-center">
-                    ❌ Your complaint could not be sent. Please try again, or send it to us on WhatsApp below.
-                  </p>
-                </div>
-              )}
-            </form>
-          </CardContent>
-        </Card>
-
-        {/* WhatsApp Contact Card */}
-        <Card className="bg-white rounded-3xl shadow-xl border-0 mt-6">
-          <CardContent className="p-6">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 bg-green-500 rounded-full flex items-center justify-center">
-                <MessageCircle className="w-5 h-5 text-white" />
-              </div>
-              <h3 className="text-xl font-bold text-pink-800">Quick Contact</h3>
-            </div>
-            
-            <Button
-              onClick={handleWhatsApp}
-              className="w-full bg-green-500 hover:bg-green-600 text-white font-bold py-4 text-lg rounded-xl h-14 mb-3"
-            >
-              <MessageCircle className="w-5 h-5 mr-2" />
-              WhatsApp
-            </Button>
-            
-            <p className="text-pink-600 text-center text-sm">
-              পানি নাই? নাকি ছোটখাটো সমস্যা? Just WhatsApp us
-            </p>
-          </CardContent>
-        </Card>
+            {errorMessage && !sent && (
+              <p className="rv-error" role="alert">
+                {errorMessage} Please try again, or <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer">send it on WhatsApp</a>.
+              </p>
+            )}
+          </div>
+        </form>
       </div>
+
+      <p className="rv-footer">Rose Villa · Complaint &amp; Feedback</p>
     </div>
   )
 }
 
 export default App
-

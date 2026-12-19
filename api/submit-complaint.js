@@ -5,7 +5,7 @@
 
 const RESEND_URL = 'https://api.resend.com/emails'
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'iftekharm802@gmail.com'
-const FROM_EMAIL = process.env.FROM_EMAIL || 'Kop Villa Complaints <onboarding@resend.dev>'
+const FROM_EMAIL = process.env.FROM_EMAIL || 'Rose Villa Complaints <onboarding@resend.dev>'
 const MAX_IMAGE_BASE64 = 4 * 1024 * 1024 // Vercel accepts request bodies up to 4.5MB
 
 const escapeHtml = (value) =>
@@ -21,7 +21,7 @@ module.exports = async (req, res) => {
   const apiKey = process.env.RESEND_API_KEY
 
   if (req.method === 'GET') {
-    return res.status(200).json({ service: 'Kop Villa complaints', emailConfigured: Boolean(apiKey) })
+    return res.status(200).json({ service: 'Rose Villa complaints', emailConfigured: Boolean(apiKey) })
   }
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'GET, POST')
@@ -50,6 +50,7 @@ module.exports = async (req, res) => {
   const phone = oneLine(field('phone', 50))
   const floor = oneLine(field('floor', 50))
   const room = oneLine(field('room', 50))
+  const issue = oneLine(field('issue', 50))
   const complaint = field('complaint', 10000)
 
   if (!name || !email || !floor || !room || !complaint) {
@@ -74,10 +75,11 @@ module.exports = async (req, res) => {
 
   const html = `
   <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;color:#333">
-    <div style="background:#db2777;color:#fff;padding:16px 20px;border-radius:8px 8px 0 0">
-      <h2 style="margin:0">Kop Villa - New Complaint</h2>
+    <div style="background:#c9264e;color:#fff;padding:16px 20px;border-radius:8px 8px 0 0">
+      <h2 style="margin:0">Rose Villa - New Complaint</h2>
     </div>
     <table style="border-collapse:collapse;width:100%;margin-top:0">
+      ${row('Issue', issue || 'Not chosen')}
       ${row('Name', name)}
       ${row('Email', email)}
       ${phone ? row('Phone', phone) : ''}
@@ -93,7 +95,7 @@ module.exports = async (req, res) => {
     from: FROM_EMAIL,
     to: [ADMIN_EMAIL],
     reply_to: email,
-    subject: `New Complaint from Kop Villa - Floor ${floor}, Room ${room}`,
+    subject: `New Complaint from Rose Villa - ${issue ? `${issue} - ` : ''}Floor ${floor}, Room ${room}`,
     html,
     ...(attachments.length ? { attachments } : {})
   }
