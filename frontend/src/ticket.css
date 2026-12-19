@@ -881,6 +881,12 @@ textarea::placeholder {
   }
 }
 
+@media (max-width: 359px) {
+  .rv-kicker {
+    letter-spacing: 1px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rv-words__strip,
   .rv-wa,
