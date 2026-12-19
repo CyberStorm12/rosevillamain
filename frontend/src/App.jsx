@@ -81,8 +81,6 @@ const Icon = ({ d, size = 20, width = 1.9, className, children }) => (
 )
 
 const ChatIcon = (props) => <Icon {...props} d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
-const PinIcon = (props) => <Icon {...props}><path d="M12 21s-7-6.1-7-11.5a7 7 0 0 1 14 0C19 14.9 12 21 12 21Z" /><circle cx="12" cy="9.5" r="2.5" /></Icon>
-const PersonIcon = (props) => <Icon {...props}><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></Icon>
 const ArrowUpRight = (props) => <Icon {...props}><path d="M7 17 17 7" /><path d="M8 7h9v9" /></Icon>
 const PhoneIcon = (props) => <Icon {...props} d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2Z" />
 const ArrowRight = (props) => <Icon {...props}><path d="M5 12h14" /><path d="m13 6 6 6-6 6" /></Icon>
@@ -297,17 +295,6 @@ function App() {
               <p>Complaint &amp; Feedback</p>
             </div>
           </header>
-
-          <ul className="rv-meta">
-            <li>
-              <PinIcon size={16} width={2} />
-              <span>Madarkhola Road, Santosh, Tangail Sadar, Tangail</span>
-            </li>
-            <li>
-              <PersonIcon size={16} width={2} />
-              <span>Owner: Professor ASM Musa Sayeedi</span>
-            </li>
-          </ul>
 
           <p className="rv-kicker">SOMETHING WRONG AT ROSE VILLA?</p>
           <RotatingWords />
